@@ -23,12 +23,13 @@ public class Screenshots {
         });
         Thread.sleep(2500);
         save(window[0], "dashboard");
-        SwingUtilities.invokeAndWait(() -> window[0].showScreen(1, 1));
-        Thread.sleep(500);
-        save(window[0], "alerts");
-        SwingUtilities.invokeAndWait(() -> window[0].showScreen(2, -1));
-        Thread.sleep(500);
-        save(window[0], "events");
+        String[] names = {"", "incidents", "alerts", "events", "rules"};
+        for (int tab = 1; tab < names.length; tab++) {
+            int screen = tab;
+            SwingUtilities.invokeAndWait(() -> window[0].showScreen(screen, 0));
+            Thread.sleep(500);
+            save(window[0], names[tab]);
+        }
         System.exit(0);
     }
 

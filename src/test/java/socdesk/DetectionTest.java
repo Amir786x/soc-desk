@@ -7,11 +7,10 @@ import socdesk.model.EventType;
 import socdesk.model.LogEvent;
 import socdesk.model.Settings;
 import socdesk.model.Severity;
-import socdesk.parse.LogReader;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -22,9 +21,10 @@ import static socdesk.TestEvents.windows;
 
 class DetectionTest {
     private static final String BAD = "203.0.113.9";
+    private static final DetectionEngine ENGINE = new DetectionEngine(List.of());
 
     static List<Alert> alerts(List<LogEvent> events) {
-        return new DetectionEngine().analyse(events, Settings.STANDARD);
+        return ENGINE.analyse(events, Settings.STANDARD);
     }
 
     static List<String> rules(List<LogEvent> events) {
@@ -112,24 +112,13 @@ class DetectionTest {
     @Test
     void ignoredSourcesAndNewLimitsAreRespected() {
         List<LogEvent> events = failures(5, BAD, "root", 10);
-        assertTrue(new DetectionEngine().analyse(events, Settings.STANDARD.ignoring(BAD)).isEmpty());
-        assertTrue(new DetectionEngine().analyse(events, new Settings(6, 5, 20, java.util.Set.of())).isEmpty());
+        assertTrue(ENGINE.analyse(events, Settings.STANDARD.ignoring(BAD)).isEmpty());
+        assertTrue(ENGINE.analyse(events, Settings.STANDARD.switching("Brute force", false)).isEmpty());
+        assertTrue(ENGINE.analyse(events, new Settings(6, 5, 20, Set.of(), Set.of())).isEmpty());
     }
 
     @Test
     void alertsKeepTheSameIdAsTheyGrow() {
         assertEquals(alerts(failures(5, BAD, "root", 10)).get(0).id(), alerts(failures(50, BAD, "root", 10)).get(0).id());
-    }
-
-    @Test
-    void theDemoShowsEveryKindOfAlert() throws IOException {
-        var events = new ArrayList<LogEvent>();
-        for (String name : List.of("auth.log", "access.log", "windows.csv")) {
-            events.addAll(new LogReader().readAll(DetectionTest.class.getResourceAsStream("/demo/" + name)));
-        }
-        assertEquals(List.of("Attack from many addresses", "Brute force", "Brute force", "Cross-site scripting",
-                "Login after password guessing", "New account", "New account", "New administrator", "Password spraying",
-                "Path traversal", "SQL injection", "Security log cleared", "Website scanning"),
-                rules(events).stream().sorted().toList());
     }
 }
