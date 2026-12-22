@@ -1,0 +1,7 @@
+target/
+.idea/
+*.iml
+# Never upload real logs: only the made-up demo logs are allowed
+*.log
+*.csv
+!src/main/resources/demo/*
