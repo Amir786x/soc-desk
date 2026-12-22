@@ -1,0 +1,11 @@
+title: Hidden PowerShell command
+description: PowerShell was started with an encoded command, which hides what it does.
+tags: [attack.execution, attack.t1059.001]
+logsource: {product: windows, category: process_creation}
+detection:
+  selection:
+    Image|endswith: ['\powershell.exe', '\pwsh.exe']
+    CommandLine|re|i: '\s[-/]e(nc?|ncodedcommand|c)?\s+["'']?[A-Za-z0-9+/=]{16,}'
+  condition: selection
+advice: Decode the command (it is Base64) to see what it did, then isolate the computer if it was not expected.
+level: high

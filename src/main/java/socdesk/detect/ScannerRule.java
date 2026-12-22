@@ -13,6 +13,13 @@ import java.util.List;
 /** Finds tools that hunt for hidden pages by asking for hundreds that do not exist. */
 public class ScannerRule implements Rule {
     @Override
+    public List<RuleInfo> about() {
+        return List.of(
+                RuleInfo.builtIn("Website scanning", Severity.MEDIUM, "T1595.003 Wordlist Scanning",
+                        "One address asks for many pages that do not exist."));
+    }
+
+    @Override
     public List<Alert> check(List<LogEvent> events, Settings settings) {
         Duration window = Duration.ofMinutes(settings.windowMinutes());
         var alerts = new ArrayList<Alert>();

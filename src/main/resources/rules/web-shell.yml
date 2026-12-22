@@ -1,0 +1,12 @@
+title: Program run from an uploads folder
+description: The website ran a script from a folder meant for uploads. An attacker may have uploaded their own page to control the server.
+tags: [attack.persistence, attack.t1505.003]
+logsource: {category: webserver}
+detection:
+  selection:
+    cs-uri-stem|contains: ['/upload/', '/uploads/', '/images/', '/tmp/']
+    cs-uri-stem|endswith: ['.php', '.jsp', '.asp', '.aspx', '.phtml']
+    sc-status: 200
+  condition: selection
+advice: Take the page offline, keep a copy as evidence, and check what the web server account did next.
+level: high

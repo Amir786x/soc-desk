@@ -1,0 +1,11 @@
+title: Office started a command prompt
+description: A Word, Excel, PowerPoint or Outlook window started a command tool. This is how a booby-trapped document works.
+tags: [attack.execution, attack.t1204.002]
+logsource: {product: windows, category: process_creation}
+detection:
+  selection:
+    ParentImage|endswith: ['\winword.exe', '\excel.exe', '\powerpnt.exe', '\outlook.exe']
+    Image|endswith: ['\cmd.exe', '\powershell.exe', '\pwsh.exe', '\wscript.exe', '\cscript.exe', '\mshta.exe', '\rundll32.exe', '\regsvr32.exe']
+  condition: selection
+advice: Find the document that was open, check who else received it, and isolate the computer.
+level: high

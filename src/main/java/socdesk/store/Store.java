@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Remembers settings and analyst notes between runs. */
 public class Store {
@@ -24,6 +25,11 @@ public class Store {
 
     public static Store standard() {
         return new Store(Path.of(System.getProperty("user.home"), ".soc-desk"));
+    }
+
+    /** Where the analyst can put their own Sigma rules. */
+    public Path rulesFolder() {
+        return folder.resolve("rules");
     }
 
     public Map<String, Triage> loadTriage() throws IOException {
@@ -53,14 +59,17 @@ public class Store {
             return Settings.STANDARD;
         }
         try {
-            String ignored = saved.getProperty("ignored", "");
             return new Settings(Integer.parseInt(saved.getProperty("failedLogins")),
                     Integer.parseInt(saved.getProperty("windowMinutes")),
                     Integer.parseInt(saved.getProperty("missingPages")),
-                    ignored.isEmpty() ? Set.of() : Set.of(ignored.split("\n")));
+                    list(saved, "ignored"), list(saved, "rulesOff"));
         } catch (IllegalArgumentException e) {
             throw new IOException("settings.properties is damaged.", e);
         }
+    }
+
+    private static Set<String> list(Properties saved, String name) {
+        return saved.getProperty(name, "").lines().filter(line -> !line.isBlank()).collect(Collectors.toSet());
     }
 
     public void saveSettings(Settings settings) throws IOException {
@@ -69,6 +78,7 @@ public class Store {
         values.setProperty("windowMinutes", String.valueOf(settings.windowMinutes()));
         values.setProperty("missingPages", String.valueOf(settings.missingPages()));
         values.setProperty("ignored", String.join("\n", settings.ignored()));
+        values.setProperty("rulesOff", String.join("\n", settings.rulesOff()));
         save("settings.properties", values);
     }
 

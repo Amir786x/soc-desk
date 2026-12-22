@@ -8,8 +8,19 @@ import socdesk.model.Severity;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Reports Windows changes that attackers make to keep access or hide. */
-public class WindowsChangeRule implements Rule {
+/** Reports changes that attackers make to keep access or hide. */
+public class SystemChangeRule implements Rule {
+    @Override
+    public List<RuleInfo> about() {
+        return List.of(
+                RuleInfo.builtIn("New account", Severity.LOW, "T1136 Create Account",
+                        "An account was created."),
+                RuleInfo.builtIn("New administrator", Severity.HIGH, "T1098 Account Manipulation",
+                        "An account was given administrator rights."),
+                RuleInfo.builtIn("Security log cleared", Severity.CRITICAL, "T1070.001 Clear Windows Event Logs",
+                        "The Windows Security log was wiped."));
+    }
+
     @Override
     public List<Alert> check(List<LogEvent> events, Settings settings) {
         var alerts = new ArrayList<Alert>();

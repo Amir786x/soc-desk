@@ -1,0 +1,13 @@
+title: Windows protection turned off
+description: Microsoft Defender or the Windows firewall was switched off or told to ignore something.
+tags: [attack.defense-evasion, attack.t1562.001]
+logsource: {product: windows, category: process_creation}
+detection:
+  defender:
+    CommandLine|contains: ['Set-MpPreference', 'Add-MpPreference']
+    CommandLine|re|i: '-(Disable\w+\s+(\$true|1)|Exclusion\w+)'
+  firewall:
+    CommandLine|contains|all: ['netsh', 'advfirewall', 'state', 'off']
+  condition: 1 of them
+advice: Turn the protection back on and check what ran while it was off.
+level: high

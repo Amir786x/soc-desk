@@ -21,6 +21,11 @@ class RowTable<T> extends AbstractTableModel {
         fireTableDataChanged();
     }
 
+    /** Redraws the same rows, keeping the selection. */
+    void update() {
+        fireTableRowsUpdated(0, Math.max(0, rows.size() - 1));
+    }
+
     T row(int index) {
         return rows.get(index);
     }

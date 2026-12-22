@@ -132,6 +132,20 @@ class AlertsPanel extends JPanel {
         table.setRowSelectionInterval(row, row);
     }
 
+    /** Shows one alert, even if it is closed. */
+    void openAlert(Alert alert) {
+        if (!desk.triageOf(alert).status().isOpen() && !showClosed.isSelected()) {
+            showClosed.setSelected(true);
+            refresh();
+        }
+        for (int i = 0; i < model.rows().size(); i++) {
+            if (model.row(i).id().equals(alert.id())) {
+                select(i);
+                table.scrollRectToVisible(table.getCellRect(i, 0, true));
+            }
+        }
+    }
+
     private void refresh() {
         List<Alert> rows = desk.alerts().stream()
                 .filter(a -> showClosed.isSelected() || desk.triageOf(a).status().isOpen()).toList();

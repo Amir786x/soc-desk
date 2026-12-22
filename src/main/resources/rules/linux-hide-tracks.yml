@@ -1,0 +1,13 @@
+title: Linux logs or history wiped
+description: Log files or the list of past commands were deleted, or logging was stopped.
+tags: [attack.defense-evasion, attack.t1070.002]
+logsource: {product: linux, category: process_creation}
+detection:
+  wipe:
+    CommandLine|re|i: '\b(rm|shred|truncate|unlink)\b.*(/var/log|\.bash_history)'
+  stop:
+    CommandLine|contains|all: ['systemctl', 'stop']
+    CommandLine|contains: ['rsyslog', 'auditd', 'syslog', 'journald']
+  condition: 1 of them
+advice: This is rarely innocent. Isolate the computer and look for copies of the logs elsewhere.
+level: critical

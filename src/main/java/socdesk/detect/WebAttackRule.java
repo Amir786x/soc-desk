@@ -16,11 +16,12 @@ import java.util.regex.Pattern;
 
 /** Finds web addresses that contain attack code. */
 public class WebAttackRule implements Rule {
-    private record Kind(String name, String technique, String advice, Pattern pattern) {
+    private record Kind(String name, String technique, String about, String advice, Pattern pattern) {
     }
 
     private static final List<Kind> KINDS = List.of(
             new Kind("SQL injection", "T1190 Exploit Public-Facing Application",
+                    "A web address contains database commands.",
                     "Check whether the page leaked data, and make sure the code uses parameterised queries.",
                     Pattern.compile("\\bunion\\s+(?:all\\s+)?select\\b"
                             + "|\\b(?:or|and)\\s+(?:'[^']*'\\s*=\\s*'|\\d+\\s*=\\s*\\d+)"
@@ -28,15 +29,24 @@ public class WebAttackRule implements Rule {
                             + "|\\b(?:sleep|pg_sleep|benchmark)\\s*\\(\\s*\\d|\\bwaitfor\\s+delay\\b"
                             + "|\\binformation_schema\\b")),
             new Kind("Cross-site scripting", "T1059.007 JavaScript",
+                    "A web address contains script code.",
                     "Check that the page escapes what visitors type, and add a Content Security Policy.",
                     Pattern.compile("<\\s*script\\b|javascript:|[\\s\"'/]on(?:error|load|click|mouseover|focus)\\s*=")),
             new Kind("Path traversal", "T1190 Exploit Public-Facing Application",
+                    "A web address tries to reach private files.",
                     "Check whether private files were sent, and only allow file names from a fixed list.",
                     Pattern.compile("(?:\\.\\.[/\\\\]){2,}|/etc/(?:passwd|shadow)\\b|\\bwin\\.ini\\b")),
             new Kind("Command injection", "T1190 Exploit Public-Facing Application",
+                    "A web address contains system commands.",
                     "Check the server for new processes and files, and never pass visitor text to a command.",
                     Pattern.compile("(?:;|\\||&&|\\$\\()\\s*(?:cat|whoami|wget|curl|nc|bash|ping|powershell)\\b"
                             + "|\\$\\{jndi:")));
+
+    @Override
+    public List<RuleInfo> about() {
+        return KINDS.stream().map(kind -> RuleInfo.builtIn(kind.name(), Severity.HIGH, kind.technique(), kind.about()))
+                .toList();
+    }
 
     @Override
     public List<Alert> check(List<LogEvent> events, Settings settings) {

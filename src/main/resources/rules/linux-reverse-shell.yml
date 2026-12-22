@@ -1,0 +1,10 @@
+title: Remote control of Linux
+description: A command was run that gives someone else control of this computer over the network (a reverse shell).
+tags: [attack.execution, attack.t1059.004]
+logsource: {product: linux, category: process_creation}
+detection:
+  selection:
+    CommandLine|re|i: '(/dev/(tcp|udp)/|\bn(c|cat)\b.*\s-\w*e\b|socat\b.*exec:|python\d?\b.*socket.*(pty|subprocess|dup2))'
+  condition: selection
+advice: Isolate the computer now. Someone may still be connected.
+level: critical

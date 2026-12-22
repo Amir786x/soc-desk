@@ -1,0 +1,14 @@
+title: Log4Shell attempt
+description: The visitor tried to use Log4Shell (CVE-2021-44228), which can take over Java servers.
+tags: [attack.initial-access, attack.t1190]
+logsource: {category: webserver}
+detection:
+  agent:
+    cs-user-agent|re|i: '\$\{(jndi|lower:|upper:|::-|env:)'
+  referer:
+    cs-referer|re|i: '\$\{(jndi|lower:|upper:|::-|env:)'
+  address:
+    cs-uri-query|re|i: '(\$|%24)(\{|%7b)(jndi|lower|upper|::-|env)'
+  condition: 1 of them
+advice: Make sure everything that uses Log4j is version 2.17.1 or newer, and look for new outgoing connections.
+level: high

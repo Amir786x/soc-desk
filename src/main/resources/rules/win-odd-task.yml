@@ -1,0 +1,11 @@
+title: Scheduled task from an unusual place
+description: A scheduled task was created that runs a script, or a program from a folder anyone can write to.
+tags: [attack.persistence, attack.t1053.005]
+logsource: {product: windows, service: security}
+detection:
+  selection:
+    EventID: 4698
+    TaskContent|contains: ['\temp\', '\appdata\', '\users\public\', '\programdata\', 'powershell', 'mshta', 'http://', 'https://']
+  condition: selection
+advice: Disable the task and check what it runs. Attackers use tasks to come back after a restart.
+level: medium

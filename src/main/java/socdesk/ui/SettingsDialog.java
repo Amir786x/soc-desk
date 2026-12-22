@@ -34,7 +34,8 @@ class SettingsDialog extends JDialog {
         var save = new JButton("Save");
         save.addActionListener(e -> {
             whenSaved.accept(new Settings((int) failed.getValue(), (int) minutes.getValue(), (int) missing.getValue(),
-                    ignored.getText().lines().map(String::strip).filter(s -> !s.isEmpty()).collect(Collectors.toSet())));
+                    ignored.getText().lines().map(String::strip).filter(s -> !s.isEmpty()).collect(Collectors.toSet()),
+                    now.rulesOff()));
             dispose();
         });
         var cancel = new JButton("Cancel");

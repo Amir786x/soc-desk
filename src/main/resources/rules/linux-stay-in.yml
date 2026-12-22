@@ -1,0 +1,12 @@
+title: Way back into Linux added
+description: Startup jobs, SSH keys or administrator rules were edited. Attackers do this so they can come back.
+tags: [attack.persistence, attack.t1098.004]
+logsource: {product: linux, category: process_creation}
+detection:
+  files:
+    CommandLine|contains: ['authorized_keys', '/etc/cron', '/var/spool/cron', '/etc/sudoers', '/etc/systemd/system/', '/etc/rc.local']
+  editors:
+    CommandLine|re|i: '\b(tee|vi|vim|nano|cp|mv|sed|chmod|chattr|echo)\b'
+  condition: files and editors
+falsepositives: [Planned work by an administrator]
+level: medium

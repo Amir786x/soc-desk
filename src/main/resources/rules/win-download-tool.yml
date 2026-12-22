@@ -1,0 +1,14 @@
+title: Download with a Windows tool
+description: A tool that comes with Windows was used to download a file, which avoids being blocked.
+tags: [attack.command-and-control, attack.t1105]
+logsource: {product: windows, category: process_creation}
+detection:
+  certutil:
+    CommandLine|contains|all: ['certutil', 'http']
+  bitsadmin:
+    CommandLine|contains|all: ['bitsadmin', '/transfer']
+  powershell:
+    CommandLine|contains: ['DownloadString(', 'DownloadFile(', 'Invoke-WebRequest', 'Start-BitsTransfer']
+  condition: 1 of them
+advice: Find the file it saved, check it, and block the address it came from.
+level: high

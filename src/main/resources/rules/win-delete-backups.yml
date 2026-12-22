@@ -1,0 +1,16 @@
+title: Backups deleted
+description: Windows recovery copies were deleted. Ransomware does this just before it encrypts files.
+tags: [attack.impact, attack.t1490]
+logsource: {product: windows, category: process_creation}
+detection:
+  vssadmin:
+    CommandLine|contains|all: ['vssadmin', 'delete', 'shadows']
+  wmic:
+    CommandLine|contains|all: ['wmic', 'shadowcopy', 'delete']
+  bcdedit:
+    CommandLine|contains|all: ['bcdedit', 'recoveryenabled', 'no']
+  wbadmin:
+    CommandLine|contains|all: ['wbadmin', 'delete', 'catalog']
+  condition: 1 of them
+advice: Disconnect the computer from the network at once and check that offline backups are safe.
+level: critical

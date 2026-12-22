@@ -1,0 +1,10 @@
+title: Attack tool visited
+description: The visitor said it was a well-known attack or scanning tool.
+tags: [attack.reconnaissance, attack.t1595.002]
+logsource: {category: webserver}
+detection:
+  selection:
+    cs-user-agent|contains: ['sqlmap/', 'nikto', 'gobuster/', 'dirbuster', 'wpscan', 'nuclei', 'masscan', 'zgrab', 'feroxbuster/', 'fuzz faster u fool', 'nmap scripting engine', 'hydra']
+  condition: selection
+falsepositives: [A security test that you asked for]
+level: medium

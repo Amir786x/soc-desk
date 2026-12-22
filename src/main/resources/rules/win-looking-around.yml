@@ -1,0 +1,12 @@
+title: Looking around a Windows network
+description: Commands were run that list accounts, administrators or permissions. Attackers do this first after getting in.
+tags: [attack.discovery, attack.t1087]
+logsource: {product: windows, category: process_creation}
+detection:
+  selection:
+    CommandLine|contains: ['whoami /all', 'whoami /priv', 'domain admins', 'localgroup administrators', 'nltest /d', 'net user /domain']
+  adding:
+    CommandLine|contains: ' /add'
+  condition: selection and not adding
+falsepositives: [IT staff checking permissions]
+level: medium

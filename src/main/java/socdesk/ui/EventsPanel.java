@@ -28,7 +28,7 @@ class EventsPanel extends JPanel {
         this.desk = desk;
         setBorder(BorderFactory.createEmptyBorder(16, 20, 20, 20));
         search.putClientProperty("JTextField.placeholderText",
-                "Search, for example: 203.0.113.45 failed   (every word must match)");
+                "Search, for example: ip:203.0.113 user:root -failed");
         var top = new JPanel(new BorderLayout(14, 0));
         top.add(search, BorderLayout.CENTER);
         top.add(count, BorderLayout.EAST);
@@ -66,20 +66,8 @@ class EventsPanel extends JPanel {
                 new RowTable.Column<>("Details", e -> e.detail() + (e.status() > 0 ? " (" + e.status() + ")" : ""))));
     }
 
-    static boolean matches(LogEvent event, String[] words) {
-        String text = (event.source() + " " + event.type() + " " + event.ip() + " " + event.user() + " "
-                + event.detail() + " " + event.status() + " " + event.time()).toLowerCase(Locale.ROOT);
-        for (String word : words) {
-            if (!text.contains(word)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     private void refresh() {
-        String[] words = search.getText().toLowerCase(Locale.ROOT).strip().split("\\s+");
-        var found = new ArrayList<>(desk.events().stream().filter(e -> matches(e, words)).toList());
+        var found = new ArrayList<>(desk.events().stream().filter(EventSearch.parse(search.getText())).toList());
         Collections.reverse(found);
         model.show(found);
         count.setText(String.format(Locale.UK, "%,d of %,d events", found.size(), desk.events().size()));

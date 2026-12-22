@@ -20,6 +20,17 @@ public class LoginAttackRule implements Rule {
     private static final int SPRAY_TRIES_EACH = 3;
 
     @Override
+    public List<RuleInfo> about() {
+        return List.of(
+                RuleInfo.builtIn("Brute force", Severity.HIGH, "T1110.001 Password Guessing",
+                        "One address fails to log in many times."),
+                RuleInfo.builtIn("Password spraying", Severity.HIGH, "T1110.003 Password Spraying",
+                        "One address tries a few passwords on many accounts, to avoid locking them."),
+                RuleInfo.builtIn("Login after password guessing", Severity.CRITICAL, "T1078 Valid Accounts",
+                        "An address that was guessing passwords gets in."));
+    }
+
+    @Override
     public List<Alert> check(List<LogEvent> events, Settings settings) {
         Duration window = Duration.ofMinutes(settings.windowMinutes());
         Map<String, List<LogEvent>> failures =

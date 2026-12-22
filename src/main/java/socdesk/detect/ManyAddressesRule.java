@@ -15,6 +15,13 @@ public class ManyAddressesRule implements Rule {
     private static final int ADDRESSES = 5;
 
     @Override
+    public List<RuleInfo> about() {
+        return List.of(
+                RuleInfo.builtIn("Attack from many addresses", Severity.HIGH, "T1110 Brute Force",
+                        "One account is attacked from many addresses at once."));
+    }
+
+    @Override
     public List<Alert> check(List<LogEvent> events, Settings settings) {
         Duration window = Duration.ofMinutes(settings.windowMinutes());
         var alerts = new ArrayList<Alert>();

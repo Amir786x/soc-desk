@@ -12,12 +12,12 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 /** Shared helpers for finding many events close together. */
-final class Bursts {
+public final class Bursts {
     private Bursts() {
     }
 
     /** Sorts events into groups, such as one group for each address. */
-    static Map<String, List<LogEvent>> group(List<LogEvent> events, Predicate<LogEvent> wanted,
+    public static Map<String, List<LogEvent>> group(List<LogEvent> events, Predicate<LogEvent> wanted,
                                              Function<LogEvent, String> key) {
         var groups = new LinkedHashMap<String, List<LogEvent>>();
         for (LogEvent event : events) {
@@ -32,7 +32,7 @@ final class Bursts {
      * Finds each run of events. A run starts when enough happen inside the time window,
      * and carries on until there is a gap longer than the window.
      */
-    static List<List<LogEvent>> find(List<LogEvent> events, int enough, Duration window) {
+    public static List<List<LogEvent>> find(List<LogEvent> events, int enough, Duration window) {
         var bursts = new ArrayList<List<LogEvent>>();
         var recent = new ArrayDeque<LogEvent>();
         List<LogEvent> current = null;

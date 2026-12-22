@@ -28,6 +28,7 @@ class DashboardPanel extends JPanel {
     }
 
     private final Desk desk;
+    private final JLabel incidents = Ui.heading("0", 30f);
     private final JLabel open = Ui.heading("0", 30f);
     private final JLabel critical = Ui.heading("0", 30f);
     private final JLabel real = Ui.heading("0", 30f);
@@ -44,7 +45,8 @@ class DashboardPanel extends JPanel {
         this.desk = desk;
         setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
 
-        var tiles = new JPanel(new GridLayout(1, 4, 14, 0));
+        var tiles = new JPanel(new GridLayout(1, 5, 14, 0));
+        tiles.add(tile("Open incidents", incidents));
         tiles.add(tile("Open alerts", open));
         tiles.add(tile("Critical and open", critical));
         tiles.add(tile("Confirmed attacks", real));
@@ -70,6 +72,7 @@ class DashboardPanel extends JPanel {
 
     private void refresh() {
         List<Alert> stillOpen = desk.alerts().stream().filter(a -> desk.triageOf(a).status().isOpen()).toList();
+        incidents.setText(number(desk.incidents().stream().filter(i -> desk.openIn(i) > 0).count()));
         open.setText(number(stillOpen.size()));
         critical.setText(number(stillOpen.stream().filter(a -> a.severity() == Severity.CRITICAL).count()));
         real.setText(number(desk.count(Status.REAL_ATTACK)));

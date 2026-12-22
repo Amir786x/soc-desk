@@ -1,0 +1,11 @@
+title: Service from an unusual place
+description: A Windows service was installed that runs a script, or a program from a folder anyone can write to.
+tags: [attack.persistence, attack.t1543.003]
+logsource: {product: windows, service: system}
+detection:
+  selection:
+    EventID: [4697, 7045]
+    ImagePath|contains: ['\temp\', '\appdata\', '\users\public\', '\programdata\', 'powershell', '%comspec%', 'cmd.exe /c', '\\127.0.0.1\']
+  condition: selection
+advice: Stop and disable the service, then check the program it runs.
+level: high

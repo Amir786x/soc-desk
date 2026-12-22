@@ -1,16 +1,21 @@
 package socdesk.ui;
 
 import socdesk.detect.DetectionEngine;
+import socdesk.detect.IncidentBuilder;
+import socdesk.detect.RuleInfo;
 import socdesk.model.Alert;
+import socdesk.model.Incident;
 import socdesk.model.LogEvent;
 import socdesk.model.Settings;
 import socdesk.model.Status;
 import socdesk.model.Triage;
 import socdesk.parse.LogReader;
+import socdesk.sigma.RuleBook;
 import socdesk.store.Store;
 
 import javax.swing.SwingWorker;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -24,13 +29,16 @@ import java.util.function.Consumer;
  * slow part (running the rules) happens in the background.
  */
 class Desk {
-    private final DetectionEngine engine = new DetectionEngine();
+    private record Result(List<LogEvent> events, List<Alert> alerts, List<Incident> incidents) {
+    }
+
     private final Store store;
     private final Consumer<String> problems;
     private final List<Runnable> listeners = new ArrayList<>();
     private final List<LogEvent> collected = new ArrayList<>();
-    private List<LogEvent> events = List.of();
-    private List<Alert> alerts = List.of();
+    private DetectionEngine engine = new DetectionEngine(List.of());
+    private List<String> ruleProblems = List.of();
+    private Result result = new Result(List.of(), List.of(), List.of());
     private Map<String, Triage> triage = new HashMap<>();
     private Settings settings = Settings.STANDARD;
     private boolean busy;
@@ -48,6 +56,26 @@ class Desk {
         } catch (IOException e) {
             problems.accept("Your saved notes or settings could not be read. " + e.getMessage());
         }
+        reloadRules();
+    }
+
+    void reloadRules() {
+        try {
+            RuleBook book = RuleBook.load(rulesFolder());
+            engine = new DetectionEngine(book.rules());
+            ruleProblems = book.problems();
+        } catch (IOException e) {
+            problems.accept("The rules could not be read. " + e.getMessage());
+        }
+        analyse();
+    }
+
+    Path rulesFolder() {
+        return store.rulesFolder();
+    }
+
+    void report(String problem) {
+        problems.accept(problem);
     }
 
     void whenChanged(Runnable listener) {
@@ -56,11 +84,35 @@ class Desk {
 
     /** Every checked event, oldest first. */
     List<LogEvent> events() {
-        return events;
+        return result.events();
     }
 
     List<Alert> alerts() {
-        return alerts;
+        return result.alerts();
+    }
+
+    List<Incident> incidents() {
+        return result.incidents();
+    }
+
+    long openIn(Incident incident) {
+        return incident.alerts().stream().filter(a -> triageOf(a).status().isOpen()).count();
+    }
+
+    List<RuleInfo> rules() {
+        return engine.about();
+    }
+
+    List<String> ruleProblems() {
+        return ruleProblems;
+    }
+
+    boolean isOn(RuleInfo rule) {
+        return !settings.rulesOff().contains(rule.name());
+    }
+
+    long alertsFrom(RuleInfo rule) {
+        return alerts().stream().filter(a -> a.rule().equals(rule.name())).count();
     }
 
     Settings settings() {
@@ -76,7 +128,7 @@ class Desk {
     }
 
     long count(Status status) {
-        return alerts.stream().filter(a -> triageOf(a).status() == status).count();
+        return alerts().stream().filter(a -> triageOf(a).status() == status).count();
     }
 
     void replaceEvents(List<LogEvent> newEvents) {
@@ -104,8 +156,19 @@ class Desk {
     }
 
     boolean decide(Alert alert, Triage decision) {
+        return save(Map.of(alert.id(), decision));
+    }
+
+    /** Gives every alert the same status, keeping the notes already written about each one. */
+    boolean decideAll(List<Alert> alerts, Status status) {
+        var changes = new HashMap<String, Triage>();
+        alerts.forEach(alert -> changes.put(alert.id(), new Triage(status, triageOf(alert).note())));
+        return save(changes);
+    }
+
+    private boolean save(Map<String, Triage> changes) {
         var updated = new HashMap<>(triage);
-        updated.put(alert.id(), decision);
+        updated.putAll(changes);
         try {
             store.saveTriage(updated);
         } catch (IOException e) {
@@ -125,21 +188,20 @@ class Desk {
         busy = true;
         List<LogEvent> toCheck = List.copyOf(collected);
         Settings using = settings;
-        new SwingWorker<List<Alert>, Void>() {
-            private List<LogEvent> sorted;
-
+        DetectionEngine checker = engine;
+        new SwingWorker<Result, Void>() {
             @Override
-            protected List<Alert> doInBackground() {
-                sorted = toCheck.stream().sorted(Comparator.comparing(LogEvent::time)).toList();
-                return engine.analyse(sorted, using);
+            protected Result doInBackground() {
+                List<LogEvent> sorted = toCheck.stream().sorted(Comparator.comparing(LogEvent::time)).toList();
+                List<Alert> alerts = checker.analyse(sorted, using);
+                return new Result(sorted, alerts, IncidentBuilder.build(alerts));
             }
 
             @Override
             protected void done() {
                 busy = false;
                 try {
-                    alerts = get();
-                    events = sorted;
+                    result = get();
                     listeners.forEach(Runnable::run);
                 } catch (ExecutionException e) {
                     problems.accept("The logs could not be checked. " + e.getCause().getMessage());

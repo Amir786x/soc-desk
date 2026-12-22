@@ -1,0 +1,12 @@
+title: Suspicious download on Linux
+description: A file was downloaded from the internet using administrator rights, and may have been run straight away.
+tags: [attack.command-and-control, attack.t1105]
+logsource: {product: linux, category: process_creation}
+detection:
+  tool:
+    CommandLine|contains: ['wget ', 'curl ']
+  odd:
+    CommandLine|re|i: '(\|\s*(ba|z|da)?sh\b|/tmp/|/dev/shm/|https?://\d+\.\d+\.\d+\.\d+)'
+  condition: tool and odd
+advice: Find what was downloaded, stop anything it started, and block the address.
+level: high
