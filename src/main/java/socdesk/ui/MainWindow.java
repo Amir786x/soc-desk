@@ -73,7 +73,7 @@ public class MainWindow extends JFrame {
         status.setBorder(BorderFactory.createEmptyBorder(6, 20, 10, 20));
         content.add(status, BorderLayout.SOUTH);
         setContentPane(content);
-        setSize(1180, 780);
+        setSize(1240, 810);
         setLocationRelativeTo(null);
 
         export.setEnabled(false);

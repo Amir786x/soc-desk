@@ -26,7 +26,7 @@ public class Screenshots {
         String[] names = {"", "incidents", "alerts", "events", "rules"};
         for (int tab = 1; tab < names.length; tab++) {
             int screen = tab;
-            SwingUtilities.invokeAndWait(() -> window[0].showScreen(screen, 0));
+            SwingUtilities.invokeAndWait(() -> window[0].showScreen(screen, screen == 2 ? 2 : 0));
             Thread.sleep(500);
             save(window[0], names[tab]);
         }

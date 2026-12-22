@@ -27,6 +27,7 @@ import java.util.Map;
 /** Small building blocks shared by the screens. */
 final class Ui {
     static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm:ss", Locale.UK);
+    static final DateTimeFormatter SHORT_TIME = DateTimeFormatter.ofPattern("d MMM HH:mm:ss", Locale.UK);
     private static final Map<Severity, Color> COLOURS = Map.of(
             Severity.LOW, new Color(0x9C9C9C),
             Severity.MEDIUM, new Color(0xFBB315),

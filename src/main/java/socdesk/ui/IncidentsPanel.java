@@ -42,7 +42,7 @@ class IncidentsPanel extends JPanel {
     private final StageStrip stages = new StageStrip();
     private final JTextArea steps = Ui.paragraph();
     private final RowTable<Alert> timeline = new RowTable<>(List.of(
-            new RowTable.Column<>("Time", a -> Ui.TIME.format(a.first())),
+            new RowTable.Column<>("Time", a -> Ui.SHORT_TIME.format(a.first())),
             new RowTable.Column<>("Severity", Alert::severity),
             new RowTable.Column<>("Stage", Alert::tactic),
             new RowTable.Column<>("What happened", Alert::rule),
@@ -65,7 +65,7 @@ class IncidentsPanel extends JPanel {
         right.add(details(), "incident");
         var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JScrollPane(table), right);
         split.setResizeWeight(0.4);
-        split.setDividerLocation(470);
+        split.setDividerLocation(450);
         split.setBorder(null);
         add(showClosed, BorderLayout.NORTH);
         add(split, BorderLayout.CENTER);
@@ -88,7 +88,7 @@ class IncidentsPanel extends JPanel {
             text.add(Box.createVerticalStrut(part == summary || part == stages ? 12 : 4));
         }
 
-        JTable story = Ui.table(timeline, 155, 95, 155, 215, 100);
+        JTable story = Ui.table(timeline, 120, 90, 160, 235, 115);
         story.setToolTipText("Double-click to investigate this alert");
         story.addMouseListener(new MouseAdapter() {
             @Override
