@@ -49,7 +49,9 @@ The [Sigma project](https://github.com/SigmaHQ/sigma) publishes its rules along 
 | Public SSH server log (2,000 lines) | 12 alerts, all password guessing |
 | Public web server log (10,000 requests) | No alerts |
 | Speed | 490,000 events checked in about 3 seconds |
-| My own Ubuntu lab server, 31 December 2026 | Both Suricata alerts read, and the backdoor account, its admin rights, the new sudo rule and the cron job found in `audit.log`, each naming the person who logged in |
+| My own Ubuntu lab server, 31 December 2026: the real `eve.json` from Suricata | All 6 attacks from my test machine caught: SSH password guessing, port scan, path traversal, SQL injection, command injection and a PHP upload. 6 alerts, joined into 1 incident |
+| The same server's real `audit.log` (11,573 lines) | 38 changes read, giving 9 alerts in 2 incidents: the backdoor account, its admin rights, the new sudo rule, the cron job and changed log files, each naming the person who logged in |
+| Both logs read together | 44 events, 15 alerts, 3 incidents |
 
 The other 2,031 rules are mostly for logs it does not read, such as cloud services. They are refused with a reason, never half-run.
 
