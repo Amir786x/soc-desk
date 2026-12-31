@@ -27,7 +27,8 @@ public class LogReader {
 
     /** @param zone times that name a time zone are changed to this one, so different logs line up */
     public LogReader(ZoneId zone) {
-        parsers = List.of(new LinuxLogParser(Year.now().getValue(), zone), new WebLogParser(zone), new WindowsLogParser());
+        parsers = List.of(new SuricataParser(zone), new AuditLogParser(zone),
+                new LinuxLogParser(Year.now().getValue(), zone), new WebLogParser(zone), new WindowsLogParser());
     }
 
     /** Reads a log file. Linux compresses old logs, so names ending in .gz are unpacked. */

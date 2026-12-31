@@ -26,7 +26,8 @@ public enum Tactic {
             Map.entry("T1505", PERSISTENCE), Map.entry("T1548", PRIVILEGE_ESCALATION), Map.entry("T1070", DEFENSE_EVASION),
             Map.entry("T1562", DEFENSE_EVASION), Map.entry("T1003", CREDENTIAL_ACCESS), Map.entry("T1110", CREDENTIAL_ACCESS),
             Map.entry("T1552", CREDENTIAL_ACCESS), Map.entry("T1033", DISCOVERY), Map.entry("T1087", DISCOVERY),
-            Map.entry("T1021", LATERAL_MOVEMENT), Map.entry("T1105", COMMAND_AND_CONTROL), Map.entry("T1490", IMPACT));
+            Map.entry("T1021", LATERAL_MOVEMENT), Map.entry("T1105", COMMAND_AND_CONTROL), Map.entry("T1490", IMPACT),
+            Map.entry("T1046", DISCOVERY), Map.entry("T1565", IMPACT));
 
     private final String label;
     private final String shortLabel;

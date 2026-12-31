@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/Amir786x/soc-desk/actions/workflows/tests.yml/badge.svg)](https://github.com/Amir786x/soc-desk/actions/workflows/tests.yml)
 
-A desktop app for investigating security logs, built in Java. It reads logs from Linux, web servers and Windows, finds attacks, and joins related alerts into one story so you can see how far an attacker got.
+A desktop app for investigating security logs, built in Java. It reads logs from Linux, web servers, Windows and the Suricata intrusion detection system, finds attacks, and joins related alerts into one story so you can see how far an attacker got.
 
 ![One incident: an account taken over, with every step the attacker took in time order](docs/incidents.png)
 
@@ -33,6 +33,8 @@ To use your own logs, click **Open logs** or drop them on the window. It reads:
 | Linux `auth.log` or `secure`, also as `.gz` | SSH logins, `sudo` commands and new accounts |
 | Apache or Nginx access logs | Requests, reply codes and browsers |
 | Windows Security, System and Sysmon | Run `tools/export-windows-log.ps1` as administrator, then open the file it makes |
+| Suricata `eve.json` | Network alerts from Suricata. Other kinds of eve event are skipped |
+| Linux `audit.log` | Changes recorded by auditd rules that end in a key (`-k`), such as new accounts, sudo rules and cron jobs |
 
 Only check computers you are allowed to check.
 
@@ -47,6 +49,7 @@ The [Sigma project](https://github.com/SigmaHQ/sigma) publishes its rules along 
 | Public SSH server log (2,000 lines) | 12 alerts, all password guessing |
 | Public web server log (10,000 requests) | No alerts |
 | Speed | 490,000 events checked in about 3 seconds |
+| My own Ubuntu lab server, 31 December 2026 | Both Suricata alerts read, and the backdoor account, its admin rights, the new sudo rule and the cron job found in `audit.log`, each naming the person who logged in |
 
 The other 2,031 rules are mostly for logs it does not read, such as cloud services. They are refused with a reason, never half-run.
 
@@ -100,7 +103,7 @@ Attackers control much of what ends up in a log, so the app treats every line as
 
 ## Tests
 
-Run the 39 tests in IntelliJ, or use `mvn test`. They also run on GitHub after every change.
+Run the 47 tests in IntelliJ, or use `mvn test`. They also run on GitHub after every change.
 
 ## Limits
 

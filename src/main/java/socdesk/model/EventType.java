@@ -10,7 +10,11 @@ public enum EventType {
     ACCOUNT_LOCKED("Account locked out"),
     SERVICE_ADDED("Service installed"),
     TASK_ADDED("Scheduled task created"),
-    LOG_CLEARED("Security log cleared");
+    LOG_CLEARED("Security log cleared"),
+    NETWORK_ALERT("Network alert"),
+    SUDO_CHANGED("Admin rules changed"),
+    FILE_CHANGED("Watched file changed"),
+    LOG_CHANGED("Log changed by a person");
 
     private final String label;
 

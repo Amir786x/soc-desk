@@ -11,7 +11,7 @@ import java.util.List;
 /** Runs every rule over the events. */
 public class DetectionEngine {
     private static final List<Rule> BUILT_IN = List.of(new LoginAttackRule(), new ManyAddressesRule(),
-            new WebAttackRule(), new ScannerRule(), new SystemChangeRule());
+            new WebAttackRule(), new ScannerRule(), new SystemChangeRule(), new NetworkAlertRule());
     private final List<Rule> rules = new ArrayList<>(BUILT_IN);
 
     /** @param extra rules read from files */
