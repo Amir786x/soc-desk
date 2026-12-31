@@ -1,0 +1,673 @@
+diff --git a/README.md b/README.md
+index 2943e29..4228cc3 100644
+--- a/README.md
++++ b/README.md
+@@ -2,7 +2,7 @@
+ 
+ [![Tests](https://github.com/Amir786x/soc-desk/actions/workflows/tests.yml/badge.svg)](https://github.com/Amir786x/soc-desk/actions/workflows/tests.yml)
+ 
+-A desktop app for investigating security logs, built in Java. It reads logs from Linux, web servers and Windows, finds attacks, and joins related alerts into one story so you can see how far an attacker got.
++A desktop app for investigating security logs, built in Java. It reads logs from Linux, web servers, Windows and the Suricata intrusion detection system, finds attacks, and joins related alerts into one story so you can see how far an attacker got.
+ 
+ ![One incident: an account taken over, with every step the attacker took in time order](docs/incidents.png)
+ 
+@@ -33,6 +33,8 @@ To use your own logs, click **Open logs** or drop them on the window. It reads:
+ | Linux `auth.log` or `secure`, also as `.gz` | SSH logins, `sudo` commands and new accounts |
+ | Apache or Nginx access logs | Requests, reply codes and browsers |
+ | Windows Security, System and Sysmon | Run `tools/export-windows-log.ps1` as administrator, then open the file it makes |
++| Suricata `eve.json` | Network alerts from Suricata. Other kinds of eve event are skipped |
++| Linux `audit.log` | Changes recorded by auditd rules that end in a key (`-k`), such as new accounts, sudo rules and cron jobs |
+ 
+ Only check computers you are allowed to check.
+ 
+@@ -47,6 +49,7 @@ The [Sigma project](https://github.com/SigmaHQ/sigma) publishes its rules along
+ | Public SSH server log (2,000 lines) | 12 alerts, all password guessing |
+ | Public web server log (10,000 requests) | No alerts |
+ | Speed | 490,000 events checked in about 3 seconds |
++| My own Ubuntu lab server, 31 December 2026 | Both Suricata alerts read, and the backdoor account, its admin rights, the new sudo rule and the cron job found in `audit.log`, each naming the person who logged in |
+ 
+ The other 2,031 rules are mostly for logs it does not read, such as cloud services. They are refused with a reason, never half-run.
+ 
+@@ -100,7 +103,7 @@ Attackers control much of what ends up in a log, so the app treats every line as
+ 
+ ## Tests
+ 
+-Run the 39 tests in IntelliJ, or use `mvn test`. They also run on GitHub after every change.
++Run the 47 tests in IntelliJ, or use `mvn test`. They also run on GitHub after every change.
+ 
+ ## Limits
+ 
+diff --git a/src/main/java/socdesk/detect/DetectionEngine.java b/src/main/java/socdesk/detect/DetectionEngine.java
+index b0f78fc..5749515 100644
+--- a/src/main/java/socdesk/detect/DetectionEngine.java
++++ b/src/main/java/socdesk/detect/DetectionEngine.java
+@@ -11,7 +11,7 @@ import java.util.List;
+ /** Runs every rule over the events. */
+ public class DetectionEngine {
+     private static final List<Rule> BUILT_IN = List.of(new LoginAttackRule(), new ManyAddressesRule(),
+-            new WebAttackRule(), new ScannerRule(), new SystemChangeRule());
++            new WebAttackRule(), new ScannerRule(), new SystemChangeRule(), new NetworkAlertRule());
+     private final List<Rule> rules = new ArrayList<>(BUILT_IN);
+ 
+     /** @param extra rules read from files */
+diff --git a/src/main/java/socdesk/detect/NetworkAlertRule.java b/src/main/java/socdesk/detect/NetworkAlertRule.java
+new file mode 100644
+index 0000000..a1d816e
+--- /dev/null
++++ b/src/main/java/socdesk/detect/NetworkAlertRule.java
+@@ -0,0 +1,59 @@
++package socdesk.detect;
++
++import socdesk.model.Alert;
++import socdesk.model.EventType;
++import socdesk.model.LogEvent;
++import socdesk.model.Settings;
++import socdesk.model.Severity;
++
++import java.util.ArrayList;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++
++/**
++ * Turns Suricata's network alerts into soc-desk alerts, so they are joined into incidents with the
++ * logins and changes from the same address. One alert per address and Suricata rule.
++ */
++public class NetworkAlertRule implements Rule {
++    @Override
++    public List<RuleInfo> about() {
++        return List.of(RuleInfo.builtIn("Network alert (Suricata)", Severity.MEDIUM, "Set by the Suricata rule",
++                "Suricata saw traffic that matched one of its rules. Read from eve.json."));
++    }
++
++    @Override
++    public List<Alert> check(List<LogEvent> events, Settings settings) {
++        Map<String, List<LogEvent>> groups = new LinkedHashMap<>();
++        for (LogEvent event : events) {
++            if (event.type() == EventType.NETWORK_ALERT) {
++                String rule = event.fields().getOrDefault("signature_id", "");
++                groups.computeIfAbsent(event.ip() + "|" + rule, key -> new ArrayList<>()).add(event);
++            }
++        }
++        var alerts = new ArrayList<Alert>();
++        for (List<LogEvent> group : groups.values()) {
++            LogEvent first = group.get(0);
++            Map<String, String> fields = first.fields();
++            String signature = fields.getOrDefault("signature", "Suricata alert");
++            String technique = fields.getOrDefault("technique", "");
++            String who = first.ip().isEmpty() ? "unknown address" : first.ip();
++            String times = group.size() == 1 ? "once" : group.size() + " times";
++            alerts.add(new Alert(signature, severity(fields.get("severity")), who,
++                    technique.isEmpty() ? "Not mapped" : technique,
++                    "Suricata rule " + fields.getOrDefault("signature_id", "?") + " matched traffic from " + who
++                            + " to port " + fields.getOrDefault("dest_port", "?") + ", " + times + ".",
++                    "Check what else " + who + " did around this time, and block it if it is not yours.", group));
++        }
++        return alerts;
++    }
++
++    /** Suricata's severity: 1 is the most serious. */
++    static Severity severity(String value) {
++        return switch (value == null ? "" : value) {
++            case "1" -> Severity.HIGH;
++            case "3", "4" -> Severity.LOW;
++            default -> Severity.MEDIUM;
++        };
++    }
++}
+diff --git a/src/main/java/socdesk/detect/SystemChangeRule.java b/src/main/java/socdesk/detect/SystemChangeRule.java
+index 3608d62..7282961 100644
+--- a/src/main/java/socdesk/detect/SystemChangeRule.java
++++ b/src/main/java/socdesk/detect/SystemChangeRule.java
+@@ -7,9 +7,16 @@ import socdesk.model.Severity;
+ 
+ import java.util.ArrayList;
+ import java.util.List;
++import java.util.Set;
+ 
+ /** Reports changes that attackers make to keep access or hide. */
+ public class SystemChangeRule implements Rule {
++    /** These write logs as part of installing software, which is not tampering. */
++    private static final Set<String> INSTALLERS = Set.of("apt", "apt-get", "dpkg", "unattended-upgrade", "snapd");
++    /** Account tools change /etc/passwd and the rest every time, and already raise their own alerts. */
++    private static final Set<String> ACCOUNT_TOOLS = Set.of("useradd", "usermod", "userdel", "groupadd", "groupdel",
++            "gpasswd", "passwd", "chpasswd", "adduser", "deluser");
++
+     @Override
+     public List<RuleInfo> about() {
+         return List.of(
+@@ -18,7 +25,15 @@ public class SystemChangeRule implements Rule {
+                 RuleInfo.builtIn("New administrator", Severity.HIGH, "T1098 Account Manipulation",
+                         "An account was given administrator rights."),
+                 RuleInfo.builtIn("Security log cleared", Severity.CRITICAL, "T1070.001 Clear Windows Event Logs",
+-                        "The Windows Security log was wiped."));
++                        "The Windows Security log was wiped."),
++                RuleInfo.builtIn("Admin rules changed", Severity.HIGH, "T1548.003 Sudo and Sudo Caching",
++                        "Someone changed who can use sudo on Linux."),
++                RuleInfo.builtIn("Scheduled job or service added", Severity.MEDIUM, "T1053.003 Cron",
++                        "A cron job or systemd service was added or changed on Linux."),
++                RuleInfo.builtIn("Watched file changed", Severity.MEDIUM, "T1565.001 Stored Data Manipulation",
++                        "A file watched by auditd was changed."),
++                RuleInfo.builtIn("Log changed by a person", Severity.HIGH, "T1070.002 Clear Linux or Mac System Logs",
++                        "A logged-in person changed or deleted a Linux log."));
+     }
+ 
+     @Override
+@@ -37,9 +52,76 @@ public class SystemChangeRule implements Rule {
+                         "T1070.001 Clear Windows Event Logs", user + " wiped the Windows Security log.",
+                         "This is rarely innocent. Isolate the computer and look for copies of the log elsewhere.",
+                         List.of(event)));
++                case SUDO_CHANGED -> alerts.add(new Alert("Admin rules changed", Severity.HIGH, user,
++                        "T1548.003 Sudo and Sudo Caching", user + " changed the sudo rules with " + program(event) + ".",
++                        "Read /etc/sudoers.d for new lines, such as NOPASSWD:ALL, and remove any nobody approved.",
++                        List.of(event)));
++                case TASK_ADDED -> {
++                    if (event.source().equals("Linux audit")) { // Windows tasks are left to the Sigma rules
++                        alerts.add(new Alert("Scheduled job or service added", Severity.MEDIUM, user,
++                        "T1053.003 Cron", user + " added or changed a scheduled job or service with " + program(event) + ".",
++                        "Look in /etc/cron.d and /etc/systemd/system for anything that runs a script nobody knows.",
++                        List.of(event)));
++                    }
++                }
++                case FILE_CHANGED -> {
++                    if (!ACCOUNT_TOOLS.contains(program(event))) {
++                        alerts.add(new Alert("Watched file changed", Severity.MEDIUM, user,
++                        "T1565.001 Stored Data Manipulation", user + " changed a file watched as "
++                        + event.fields().getOrDefault("key", "?") + ", using " + program(event) + ".",
++                        "Compare the file with a known good copy.", List.of(event)));
++                    }
++                }
++                case LOG_CHANGED -> {
++                    if (!INSTALLERS.contains(program(event))) {
++                        alerts.add(new Alert("Log changed by a person", Severity.HIGH, user,
++                        "T1070.002 Clear Linux or Mac System Logs", user + " changed or deleted a log with " + program(event) + ".",
++                        "Logs are normally written by services, not people. Find out who did this and why.",
++                        List.of(event)));
++                    }
++                }
+                 default -> { }
+             }
+         }
+-        return alerts;
++        return joinRepeats(alerts);
++    }
++
++    /**
++     * One command can touch a watched file many times: useradd alone writes /etc/passwd, /etc/shadow and
++     * /etc/group. Alerts of the same kind, by the same person, within 10 minutes become one alert.
++     */
++    static List<Alert> joinRepeats(List<Alert> alerts) {
++        var joined = new ArrayList<Alert>();
++        for (Alert alert : alerts) {
++            int at = joined.size() - 1;
++            while (at >= 0 && !(joined.get(at).rule().equals(alert.rule()) && joined.get(at).who().equals(alert.who())
++                    && key(joined.get(at)).equals(key(alert)))) {
++                at--;
++            }
++            Alert last = at < 0 ? null : joined.get(at);
++            boolean linux = alert.evidence().get(0).source().equals("Linux audit");
++            if (linux && last != null
++                    && !alert.first().isAfter(last.last().plusMinutes(10))
++                    && !alert.rule().equals("New account") && !alert.rule().equals("New administrator")) {
++                var evidence = new ArrayList<>(last.evidence());
++                evidence.addAll(alert.evidence());
++                String base = last.summary().replaceFirst(" \\(\\d+ changes\\)\\.$", "").replaceFirst("\\.$", "");
++                joined.set(at, new Alert(last.rule(), last.severity(), last.who(), last.tactic(),
++                        last.technique(), base + " (" + evidence.size() + " changes).",
++                        last.advice(), evidence));
++            } else {
++                joined.add(alert);
++            }
++        }
++        return joined;
++    }
++
++    private static String key(Alert alert) {
++        return alert.evidence().get(0).fields().getOrDefault("key", "");
++    }
++
++    private static String program(LogEvent event) {
++        String program = event.fields().getOrDefault("image", "");
++        return program.isEmpty() ? "an unknown program" : program.substring(program.lastIndexOf('/') + 1);
+     }
+ }
+diff --git a/src/main/java/socdesk/model/EventType.java b/src/main/java/socdesk/model/EventType.java
+index 633398e..7c32078 100644
+--- a/src/main/java/socdesk/model/EventType.java
++++ b/src/main/java/socdesk/model/EventType.java
+@@ -10,7 +10,11 @@ public enum EventType {
+     ACCOUNT_LOCKED("Account locked out"),
+     SERVICE_ADDED("Service installed"),
+     TASK_ADDED("Scheduled task created"),
+-    LOG_CLEARED("Security log cleared");
++    LOG_CLEARED("Security log cleared"),
++    NETWORK_ALERT("Network alert"),
++    SUDO_CHANGED("Admin rules changed"),
++    FILE_CHANGED("Watched file changed"),
++    LOG_CHANGED("Log changed by a person");
+ 
+     private final String label;
+ 
+diff --git a/src/main/java/socdesk/model/Tactic.java b/src/main/java/socdesk/model/Tactic.java
+index 8a06878..5e168e0 100644
+--- a/src/main/java/socdesk/model/Tactic.java
++++ b/src/main/java/socdesk/model/Tactic.java
+@@ -26,7 +26,8 @@ public enum Tactic {
+             Map.entry("T1505", PERSISTENCE), Map.entry("T1548", PRIVILEGE_ESCALATION), Map.entry("T1070", DEFENSE_EVASION),
+             Map.entry("T1562", DEFENSE_EVASION), Map.entry("T1003", CREDENTIAL_ACCESS), Map.entry("T1110", CREDENTIAL_ACCESS),
+             Map.entry("T1552", CREDENTIAL_ACCESS), Map.entry("T1033", DISCOVERY), Map.entry("T1087", DISCOVERY),
+-            Map.entry("T1021", LATERAL_MOVEMENT), Map.entry("T1105", COMMAND_AND_CONTROL), Map.entry("T1490", IMPACT));
++            Map.entry("T1021", LATERAL_MOVEMENT), Map.entry("T1105", COMMAND_AND_CONTROL), Map.entry("T1490", IMPACT),
++            Map.entry("T1046", DISCOVERY), Map.entry("T1565", IMPACT));
+ 
+     private final String label;
+     private final String shortLabel;
+diff --git a/src/main/java/socdesk/parse/AuditLogParser.java b/src/main/java/socdesk/parse/AuditLogParser.java
+new file mode 100644
+index 0000000..55c4b3e
+--- /dev/null
++++ b/src/main/java/socdesk/parse/AuditLogParser.java
+@@ -0,0 +1,167 @@
++package socdesk.parse;
++
++import socdesk.model.EventType;
++import socdesk.model.LogEvent;
++
++import java.time.Instant;
++import java.time.LocalDateTime;
++import java.time.ZoneId;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++
++/**
++ * Reads Linux audit logs (/var/log/audit/audit.log) written by auditd rules that end in a key (-k).
++ *
++ * <p>One action is spread over several lines that share a number, such as a SYSCALL line followed by the
++ * EXECVE line with the full command. This keeps the SYSCALL line until the command arrives, so one reader
++ * must be used for one file, as LogReader already says.
++ */
++public class AuditLogParser implements LogParser {
++    // type=SYSCALL msg=audit(1798689914.886:321): ... auid=1000 uid=0 ... comm="useradd" exe="/usr/sbin/useradd" key="user_creation"
++    private static final Pattern RECORD = Pattern.compile("type=(\\w+) msg=audit\\((\\d+)\\.(\\d+):(\\d+)\\): (.*)");
++    private static final Pattern FIELD = Pattern.compile("(\\w+)=(\"[^\"]*\"|\\S+)");
++    /** auditd puts readable names after this separator, such as AUID="amir" */
++    private static final char NAMES = '\u001d';
++    private static final int EXECVE = 59;
++    private static final int KEEP = 64; // actions waiting for their command; any more were never finished
++
++    private final ZoneId zone;
++    private final Map<String, Map<String, String>> waiting = new HashMap<>();
++
++    public AuditLogParser(ZoneId zone) {
++        this.zone = zone;
++    }
++
++    @Override
++    public List<LogEvent> parse(String line) {
++        Matcher record = RECORD.matcher(line);
++        if (!record.matches()) {
++            return List.of();
++        }
++        String serial = record.group(4);
++        Map<String, String> fields = fields(record.group(5));
++        LocalDateTime time = LocalDateTime.ofInstant(Instant.ofEpochSecond(Long.parseLong(record.group(2))), zone);
++        switch (record.group(1)) {
++            case "SYSCALL" -> {
++                String key = unquote(fields.getOrDefault("key", ""));
++                if (key.isEmpty() || key.equals("(null)") || !"yes".equals(fields.get("success"))) {
++                    return List.of();
++                }
++                fields.put("time", time.toString());
++                if (number(fields.get("syscall")) == EXECVE) {
++                    if (waiting.size() >= KEEP) {
++                        waiting.clear();
++                    }
++                    waiting.put(serial, fields);
++                    return List.of();
++                }
++                return List.of(event(time, fields, ""));
++            }
++            case "EXECVE" -> {
++                Map<String, String> syscall = waiting.remove(serial);
++                return syscall == null ? List.of() : List.of(event(time, syscall, command(fields)));
++            }
++            case "PATH" -> {
++                return List.of(); // the file name is already in the rule's key and the program's name
++            }
++            default -> {
++                return List.of(); // CONFIG_CHANGE, PROCTITLE and the rest
++            }
++        }
++    }
++
++    private LogEvent event(LocalDateTime time, Map<String, String> syscall, String command) {
++        String key = unquote(syscall.get("key"));
++        String actor = syscall.getOrDefault("AUID", syscall.getOrDefault("auid", ""));
++        if (actor.equals("unset") || actor.equals("4294967295")) {
++            actor = ""; // a service, not a person who logged in
++        }
++        String program = unquote(syscall.getOrDefault("exe", ""));
++        var out = new HashMap<String, String>();
++        out.put("key", key);
++        out.put("image", program); // the name Sigma rules use for the program
++        out.put("commandline", command);
++        out.put("subjectusername", actor);
++        out.put("runasuser", syscall.getOrDefault("UID", syscall.getOrDefault("uid", "")));
++        String[] words = command.split(" ");
++        String target = words.length > 1 ? words[words.length - 1] : "";
++        EventType type = type(key, command);
++        String user = type == EventType.ACCOUNT_CREATED || type == EventType.ADMIN_ADDED ? target : actor;
++        String detail = command.isEmpty() ? program + " changed something watched by " + key : command;
++        return new LogEvent(time, "Linux audit", type, "", user, detail, 0, out);
++    }
++
++    /** What the rule key and the command mean. The keys are the ones in the lab's soc-lab.rules. */
++    static EventType type(String key, String command) {
++        boolean intoSudo = command.matches(".*\\busermod\\b.*-\\w*G\\w*\\s+\\S*\\bsudo\\b.*")
++                || command.matches(".*\\bgpasswd\\b.*-a\\s+\\S+\\s+sudo\\b.*");
++        return switch (key) {
++            case "user_creation" -> command.startsWith("useradd") || command.startsWith("adduser")
++                    ? EventType.ACCOUNT_CREATED : EventType.FILE_CHANGED;
++            case "user_change" -> intoSudo ? EventType.ADMIN_ADDED : EventType.FILE_CHANGED;
++            case "sudo_change" -> EventType.SUDO_CHANGED;
++            case "persistence" -> EventType.TASK_ADDED;
++            case "log_tampering" -> EventType.LOG_CHANGED;
++            default -> intoSudo ? EventType.ADMIN_ADDED : EventType.FILE_CHANGED;
++        };
++    }
++
++    private static Map<String, String> fields(String text) {
++        var fields = new HashMap<String, String>();
++        int names = text.indexOf(NAMES);
++        addFields(names < 0 ? text : text.substring(0, names), fields);
++        if (names >= 0) {
++            var readable = new HashMap<String, String>();
++            addFields(text.substring(names + 1), readable);
++            readable.forEach((name, value) -> fields.put(name, unquote(value))); // AUID, UID, ...
++        }
++        return fields;
++    }
++
++    private static void addFields(String text, Map<String, String> into) {
++        Matcher field = FIELD.matcher(text);
++        while (field.find()) {
++            into.putIfAbsent(field.group(1), field.group(2));
++        }
++    }
++
++    /** a0="useradd" a1="-m" ... becomes useradd -m ... Arguments auditd wrote in hex are decoded. */
++    private static String command(Map<String, String> execve) {
++        var words = new ArrayList<String>();
++        for (int i = 0; i < Math.min(number(execve.get("argc")), 64); i++) {
++            String word = execve.get("a" + i);
++            if (word != null) {
++                words.add(word.startsWith("\"") ? unquote(word) : hex(word));
++            }
++        }
++        return String.join(" ", words);
++    }
++
++    private static String hex(String text) {
++        if (!text.matches("(?:[0-9A-Fa-f]{2})+") || text.length() > 4000) {
++            return text;
++        }
++        var bytes = new byte[text.length() / 2];
++        for (int i = 0; i < bytes.length; i++) {
++            bytes[i] = (byte) Integer.parseInt(text.substring(i * 2, i * 2 + 2), 16);
++        }
++        return new String(bytes, java.nio.charset.StandardCharsets.UTF_8).replace('\0', ' ').strip();
++    }
++
++    private static String unquote(String text) {
++        return text != null && text.length() >= 2 && text.startsWith("\"") && text.endsWith("\"")
++                ? text.substring(1, text.length() - 1) : text == null ? "" : text;
++    }
++
++    private static int number(String text) {
++        try {
++            return Integer.parseInt(text == null ? "" : text);
++        } catch (NumberFormatException e) {
++            return -1;
++        }
++    }
++}
+diff --git a/src/main/java/socdesk/parse/LogReader.java b/src/main/java/socdesk/parse/LogReader.java
+index 843b151..e848d17 100644
+--- a/src/main/java/socdesk/parse/LogReader.java
++++ b/src/main/java/socdesk/parse/LogReader.java
+@@ -27,7 +27,8 @@ public class LogReader {
+ 
+     /** @param zone times that name a time zone are changed to this one, so different logs line up */
+     public LogReader(ZoneId zone) {
+-        parsers = List.of(new LinuxLogParser(Year.now().getValue(), zone), new WebLogParser(zone), new WindowsLogParser());
++        parsers = List.of(new SuricataParser(zone), new AuditLogParser(zone),
++                new LinuxLogParser(Year.now().getValue(), zone), new WebLogParser(zone), new WindowsLogParser());
+     }
+ 
+     /** Reads a log file. Linux compresses old logs, so names ending in .gz are unpacked. */
+diff --git a/src/main/java/socdesk/parse/SuricataParser.java b/src/main/java/socdesk/parse/SuricataParser.java
+new file mode 100644
+index 0000000..6dea17a
+--- /dev/null
++++ b/src/main/java/socdesk/parse/SuricataParser.java
+@@ -0,0 +1,77 @@
++package socdesk.parse;
++
++import org.yaml.snakeyaml.LoaderOptions;
++import org.yaml.snakeyaml.Yaml;
++import org.yaml.snakeyaml.constructor.SafeConstructor;
++import socdesk.model.EventType;
++import socdesk.model.LogEvent;
++
++import java.time.OffsetDateTime;
++import java.time.ZoneId;
++import java.time.format.DateTimeFormatter;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++
++/** Reads the alerts in Suricata's eve.json, one JSON object per line. Other kinds of eve event are skipped. */
++public class SuricataParser implements LogParser {
++    // 2026-12-31T04:06:16.123456+0000
++    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss[.SSSSSS]Z");
++    private final ZoneId zone;
++
++    public SuricataParser(ZoneId zone) {
++        this.zone = zone;
++    }
++
++    @Override
++    public List<LogEvent> parse(String line) {
++        // Most of eve.json is flows and DNS, so only alerts are read in full
++        if (!line.startsWith("{") || !line.contains("\"event_type\":\"alert\"")) {
++            return List.of();
++        }
++        try {
++            Map<String, Object> eve = json(line);
++            if (!(eve.get("alert") instanceof Map<?, ?> alert)) {
++                return List.of();
++            }
++            var fields = new HashMap<String, String>();
++            fields.put("signature", text(alert.get("signature")));
++            fields.put("signature_id", text(alert.get("signature_id")));
++            fields.put("severity", text(alert.get("severity")));
++            fields.put("category", text(alert.get("category")));
++            fields.put("dest_ip", text(eve.get("dest_ip")));
++            fields.put("dest_port", text(eve.get("dest_port")));
++            fields.put("proto", text(eve.get("proto")));
++            fields.put("technique", technique(alert.get("metadata")));
++            return List.of(new LogEvent(
++                    OffsetDateTime.parse(text(eve.get("timestamp")), TIME).atZoneSameInstant(zone).toLocalDateTime(),
++                    "Suricata", EventType.NETWORK_ALERT, text(eve.get("src_ip")), "",
++                    fields.get("signature") + " to port " + fields.get("dest_port"), 0, fields));
++        } catch (RuntimeException e) { // a broken or cut-off line
++            return List.of();
++        }
++    }
++
++    /** JSON is a kind of YAML, so the YAML library already in the app can read it safely. */
++    @SuppressWarnings("unchecked")
++    private static Map<String, Object> json(String line) {
++        var options = new LoaderOptions();
++        options.setMaxAliasesForCollections(0);
++        options.setNestingDepthLimit(20);
++        Object value = new Yaml(new SafeConstructor(options)).load(line);
++        return value instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
++    }
++
++    /** Our rules put the technique in their metadata, for example mitre_technique_id T1110. */
++    private static String technique(Object metadata) {
++        if (metadata instanceof Map<?, ?> map && map.get("mitre_technique_id") instanceof List<?> ids && !ids.isEmpty()) {
++            return text(ids.get(0));
++        }
++        return "";
++    }
++
++    private static String text(Object value) {
++        return value == null ? "" : value.toString();
++    }
++
++}
+diff --git a/src/test/java/socdesk/ServerLogTest.java b/src/test/java/socdesk/ServerLogTest.java
+new file mode 100644
+index 0000000..5a5e9a3
+--- /dev/null
++++ b/src/test/java/socdesk/ServerLogTest.java
+@@ -0,0 +1,133 @@
++package socdesk;
++
++import org.junit.jupiter.api.Test;
++import socdesk.detect.DetectionEngine;
++import socdesk.detect.IncidentBuilder;
++import socdesk.model.Alert;
++import socdesk.model.EventType;
++import socdesk.model.LogEvent;
++import socdesk.model.Settings;
++import socdesk.model.Severity;
++import socdesk.model.Tactic;
++import socdesk.parse.LogReader;
++
++import java.io.ByteArrayInputStream;
++import java.io.IOException;
++import java.nio.charset.StandardCharsets;
++import java.time.LocalDateTime;
++import java.time.ZoneOffset;
++import java.util.List;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++/** Suricata's eve.json and the Linux audit log, using lines in the format my lab server wrote on 31 December 2026. */
++class ServerLogTest {
++    private static final String SSH_ALERT = "{\"timestamp\":\"2026-12-31T04:05:05.589809+0000\",\"flow_id\":1,"
++            + "\"in_iface\":\"veth-lab\",\"event_type\":\"alert\",\"src_ip\":\"192.168.56.20\",\"src_port\":40000,"
++            + "\"dest_ip\":\"192.168.56.10\",\"dest_port\":22,\"proto\":\"TCP\",\"alert\":{\"action\":\"allowed\","
++            + "\"gid\":1,\"signature_id\":1000001,\"rev\":1,\"signature\":\"LAB SSH brute force\","
++            + "\"category\":\"Attempted Administrator Privilege Gain\",\"severity\":1,"
++            + "\"metadata\":{\"mitre_technique_id\":[\"T1110\"]}}}";
++    private static final String SCAN_ALERT = SSH_ALERT.replace("04:05:05", "04:04:47").replace("\"dest_port\":22",
++            "\"dest_port\":3334").replace("1000001", "1000002").replace("LAB SSH brute force", "LAB port scan")
++            .replace("\"severity\":1", "\"severity\":2").replace("T1110", "T1046");
++
++    private static final char NAMES = '\u001d'; // auditd puts readable names after this
++    private static final String USERADD = "type=SYSCALL msg=audit(1798689914.886:321): arch=c000003e syscall=59 "
++            + "success=yes exit=0 items=2 ppid=1 pid=2 auid=1000 uid=0 gid=0 euid=0 tty=tty1 ses=1 comm=\"useradd\" "
++            + "exe=\"/usr/sbin/useradd\" subj=unconfined key=\"user_creation\"" + NAMES + "ARCH=x86_64 "
++            + "SYSCALL=execve AUID=\"amir\" UID=\"root\"\n"
++            + "type=EXECVE msg=audit(1798689914.886:321): argc=5 a0=\"useradd\" a1=\"-m\" a2=\"-c\" a3=\"backdoor\" "
++            + "a4=\"hacker_backdoor\"\n";
++    private static final String TO_SUDO = "type=SYSCALL msg=audit(1798689914.950:330): arch=c000003e syscall=59 "
++            + "success=yes exit=0 auid=1000 uid=0 comm=\"usermod\" exe=\"/usr/sbin/usermod\" key=\"user_change\""
++            + NAMES + "AUID=\"amir\" UID=\"root\"\n"
++            + "type=EXECVE msg=audit(1798689914.950:330): argc=4 a0=\"usermod\" a1=\"-aG\" a2=\"sudo\" "
++            + "a3=\"hacker_backdoor\"\n";
++    private static final String SUDOERS = "type=SYSCALL msg=audit(1798689915.010:340): arch=c000003e syscall=257 "
++            + "success=yes exit=3 auid=1000 uid=0 comm=\"bash\" exe=\"/usr/bin/bash\" key=\"sudo_change\""
++            + NAMES + "AUID=\"amir\" UID=\"root\"\n";
++
++    static List<LogEvent> read(String text) throws IOException {
++        return new LogReader(ZoneOffset.UTC).readAll(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
++    }
++
++    static List<Alert> alerts(String text) throws IOException {
++        return new DetectionEngine(List.of()).analyse(read(text), Settings.STANDARD);
++    }
++
++    @Test
++    void readsSuricataAlerts() throws IOException {
++        LogEvent event = read(SSH_ALERT).get(0);
++        assertEquals(EventType.NETWORK_ALERT, event.type());
++        assertEquals("192.168.56.20", event.ip());
++        assertEquals(LocalDateTime.of(2026, 12, 31, 4, 5, 5, 589_809_000), event.time());
++        assertEquals("1000001", event.fields().get("signature_id"));
++        assertEquals("T1110", event.fields().get("technique"));
++    }
++
++    @Test
++    void skipsOtherEveEventsAndBrokenLines() throws IOException {
++        assertTrue(read("{\"timestamp\":\"2026-12-31T04:04:40.000001+0000\",\"event_type\":\"flow\"}\n"
++                + "{\"timestamp\":\"2026-12-31T04:0\n{\"event_type\":\"alert\",\"alert\":[1,2]}\n").isEmpty());
++    }
++
++    @Test
++    void suricataAlertsBecomeOneIncidentPerAttacker() throws IOException {
++        List<Alert> alerts = alerts(SCAN_ALERT + "\n" + SSH_ALERT + "\n" + SSH_ALERT);
++        assertEquals(2, alerts.size());
++        Alert ssh = alerts.get(0);
++        assertEquals("LAB SSH brute force", ssh.rule());
++        assertEquals(Severity.HIGH, ssh.severity());
++        assertEquals(Tactic.CREDENTIAL_ACCESS, ssh.tactic());
++        assertEquals(2, ssh.evidence().size());
++        assertEquals(Tactic.DISCOVERY, alerts.get(1).tactic());
++        assertEquals(1, IncidentBuilder.build(alerts).size());
++    }
++
++    @Test
++    void joinsTheCommandToTheAuditRecord() throws IOException {
++        LogEvent event = read(USERADD).get(0);
++        assertEquals(EventType.ACCOUNT_CREATED, event.type());
++        assertEquals("hacker_backdoor", event.user());
++        assertEquals("amir", event.actor()); // root ran it, but amir is the person who logged in
++        assertEquals("useradd -m -c backdoor hacker_backdoor", event.fields().get("commandline"));
++        assertEquals(LocalDateTime.of(2026, 12, 31, 4, 5, 14), event.time());
++    }
++
++    @Test
++    void findsABackdoorAccountGivenAdminRights() throws IOException {
++        List<String> rules = alerts(USERADD + TO_SUDO + SUDOERS).stream().map(Alert::rule).toList();
++        assertTrue(rules.contains("New account"), rules::toString);
++        assertTrue(rules.contains("New administrator"), rules::toString);
++        assertTrue(rules.contains("Admin rules changed"), rules::toString);
++    }
++
++    @Test
++    void ignoresServicesAndFailedActions() throws IOException {
++        String service = SUDOERS.replace("auid=1000", "auid=4294967295").replace("AUID=\"amir\"", "AUID=\"unset\"")
++                .replace("key=\"sudo_change\"", "key=\"log_tampering\"").replace("exe=\"/usr/bin/bash\"", "exe=\"/usr/bin/dpkg\"");
++        String failed = SUDOERS.replace("success=yes", "success=no");
++        String unwatched = SUDOERS.replace("key=\"sudo_change\"", "key=(null)");
++        assertEquals(List.of(), alerts(service + failed + unwatched));
++    }
++
++    @Test
++    void repeatedChangesBecomeOneAlert() throws IOException {
++        String write = SUDOERS.replace("key=\"sudo_change\"", "key=\"fim_critical\"");
++        List<Alert> alerts = alerts(write + write.replace(":340)", ":341)") + write.replace(":340)", ":342)"));
++        assertEquals(1, alerts.size());
++        assertEquals(3, alerts.get(0).evidence().size());
++        assertTrue(alerts.get(0).summary().endsWith("(3 changes)."), alerts.get(0).summary());
++    }
++
++    @Test
++    void anUnfinishedCommandCannotFillTheMemory() throws IOException {
++        var text = new StringBuilder();
++        for (int i = 0; i < 10_000; i++) {
++            text.append(USERADD.lines().findFirst().orElseThrow().replace(":321)", ":" + i + ")")).append('\n');
++        }
++        assertEquals(List.of(), read(text.toString())); // no EXECVE lines, so no events and no crash
++    }
++}
